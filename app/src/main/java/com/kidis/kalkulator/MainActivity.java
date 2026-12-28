@@ -5,6 +5,9 @@ import android.os.Bundle;
 import android.text.*;
 import android.view.*;
 import android.widget.*;
+import android.content.res.ColorStateList;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
 import java.math.BigDecimal;
 import java.math.MathContext;
 
@@ -16,13 +19,52 @@ public class MainActivity extends Activity {
     private String mode = "Standar";
     private double memory;
 
+    private static final int BG = 0xFF0F1320, CARD = 0xFF1A2033, NUM = 0xFF283049,
+            FUN = 0xFF1D4A55, OP = 0xFF3D5AFE, EQ = 0xFFFF7A1A, DEL = 0xFFD6455D;
+
+    private int dp(int v) {
+        return Math.round(v * getResources().getDisplayMetrics().density);
+    }
+    private GradientDrawable round(int color) {
+        GradientDrawable d = new GradientDrawable();
+        d.setColor(color);
+        d.setCornerRadius(dp(18));
+        return d;
+    }
+    private void paint(Button b, int color) {
+        b.setBackground(new RippleDrawable(ColorStateList.valueOf(0x55FFFFFF), round(color), null));
+    }
+    private int colorOf(String k) {
+        if (k.equals("=")) return EQ;
+        if (k.equals("C") || k.equals("⌫")) return DEL;
+        if (k.equals("+") || k.equals("−") || k.equals("×") || k.equals("÷")) return OP;
+        if (k.trim().matches("[0-9A-F]|00|\\.")) return NUM;
+        return FUN;
+    }
+
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        getWindow().setStatusBarColor(BG);
+        getWindow().setNavigationBarColor(BG);
         LinearLayout root = column();
+        root.setBackgroundColor(BG);
+        root.setPadding(dp(10), dp(10), dp(10), dp(10));
         LinearLayout tabs = new LinearLayout(this);
         for (String m : new String[]{"Standar", "Ilmiah", "Program", "Konversi", "Grafik"})
-            tabs.addView(button(m, () -> show(m)));
+        {
+            Button b = button(m, () -> {
+                show(m);
+                for (int i = 0; i < tabs.getChildCount(); i++) {
+                    Button other = (Button) tabs.getChildAt(i);
+                    paint(other, other.getText().toString().equals(mode) ? OP : CARD);
+                }
+            });
+            paint(b, m.equals(mode) ? OP : CARD);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, dp(44));
+            lp.setMargins(dp(3), 0, dp(3), dp(10));
+            tabs.addView(b, lp);
+        }
         HorizontalScrollView scroll = new HorizontalScrollView(this);
         scroll.addView(tabs);
         root.addView(scroll);
@@ -41,6 +83,8 @@ public class MainActivity extends Activity {
         Button b = new Button(this);
         b.setText(label);
         b.setAllCaps(false);
+        b.setTextColor(0xFFFFFFFF);
+        b.setStateListAnimator(null);
         b.setOnClickListener(v -> action.run());
         return b;
     }
@@ -49,7 +93,11 @@ public class MainActivity extends Activity {
         for (String k : keys) {
             Button b = button(k, () -> press(k));
             b.setPadding(0, 0, 0, 0);
-            r.addView(b, new LinearLayout.LayoutParams(0, -1, 1));
+            b.setTextSize(k.length() > 2 ? 15 : 22);
+            paint(b, colorOf(k));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -1, 1);
+            lp.setMargins(dp(3), dp(3), dp(3), dp(3));
+            r.addView(b, lp);
         }
         body.addView(r, new LinearLayout.LayoutParams(-1, 0, 1));
     }
@@ -68,15 +116,26 @@ public class MainActivity extends Activity {
         if (m.equals("Grafik")) { graph(); return; }
         input = new EditText(this);
         input.setTextSize(24);
+        input.setTextColor(0xFFAAB4D0);
+        input.setHintTextColor(0xFF66708C);
+        input.setHint("0");
+        input.setBackground(null);
         input.setGravity(Gravity.END);
         input.setShowSoftInputOnFocus(false);
         output = new TextView(this);
-        output.setTextSize(30);
+        output.setTextSize(m.equals("Program") ? 16 : 40);
+        output.setTextColor(0xFFFFFFFF);
         output.setGravity(Gravity.END);
         output.setTextIsSelectable(true);
         output.setPadding(16, 8, 16, 16);
-        body.addView(input);
-        body.addView(output);
+        LinearLayout screen = column();
+        screen.setBackground(round(CARD));
+        screen.setPadding(dp(12), dp(8), dp(12), dp(8));
+        screen.addView(input);
+        screen.addView(output);
+        LinearLayout.LayoutParams card = new LinearLayout.LayoutParams(-1, -2);
+        card.setMargins(dp(3), 0, dp(3), dp(8));
+        body.addView(screen, card);
         watch(input, () -> calculate(false));
         if (m.equals("Program")) {
             Spinner s = spinner("DEC", "HEX", "OCT", "BIN");
@@ -226,8 +285,11 @@ public class MainActivity extends Activity {
         value.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL
                 | InputType.TYPE_NUMBER_FLAG_SIGNED);
         value.setText("1");
+        value.setTextColor(0xFFFFFFFF);
         TextView result = new TextView(this);
         result.setTextSize(24);
+        result.setTextColor(0xFFFFFFFF);
+        result.setBackground(round(CARD));
         result.setPadding(16, 16, 16, 16);
         Runnable convert = () -> {
             String[] u = UNITS[cat.getSelectedItemPosition()];
@@ -265,11 +327,13 @@ public class MainActivity extends Activity {
         EditText f = new EditText(this);
         f.setSingleLine();
         f.setText("sin(x)*x");
+        f.setTextColor(0xFFFFFFFF);
         SeekBar range = new SeekBar(this);
         range.setMax(49);
         range.setProgress(9);
         TextView label = new TextView(this);
         label.setText("Rentang x: ±10 (radian)");
+        label.setTextColor(0xFFAAB4D0);
         GraphView g = new GraphView(this);
         Runnable draw = () -> {
             int r = range.getProgress() + 1;
