@@ -18,7 +18,9 @@ public class MainActivity extends Activity {
     private TextView output;
     private String mode = "Standar";
     private BigDecimal memory = BigDecimal.ZERO;
-    private String saved = "";
+    private String saved = "", formula = "sin(x)*x";
+    private int span = 9;
+    private TextView angle;
 
     private static final int BG = 0xFF0F1320, CARD = 0xFF1A2033, NUM = 0xFF283049,
             FUN = 0xFF1D4A55, OP = 0xFF3D5AFE, EQ = 0xFFFF7A1A, DEL = 0xFFD6455D;
@@ -72,7 +74,7 @@ public class MainActivity extends Activity {
         body = column();
         root.addView(body, new LinearLayout.LayoutParams(-1, 0, 1));
         TextView version = new TextView(this);
-        version.setText("Versi 8");
+        version.setText("Versi 10");
         version.setTextColor(0xFF66708C);
         version.setGravity(Gravity.CENTER);
         root.addView(version);
@@ -139,6 +141,12 @@ public class MainActivity extends Activity {
         LinearLayout screen = column();
         screen.setBackground(round(CARD));
         screen.setPadding(dp(12), dp(8), dp(12), dp(8));
+        if (!m.equals("Program")) {
+            angle = new TextView(this);
+            angle.setText(parser.deg ? "DEG (derajat)" : "RAD (radian)");
+            angle.setTextColor(EQ);
+            screen.addView(angle);
+        }
         screen.addView(input);
         ScrollView long_ = new ScrollView(this);
         long_.addView(output);
@@ -241,8 +249,14 @@ public class MainActivity extends Activity {
                 String s = input.getText().toString(), r = calculate(true);
                 if (r == null) return;
                 String old = getPreferences(0).getString("h", "");
-                String all = s + " = " + r + "\n" + old;
-                getPreferences(0).edit().putString("h", all.substring(0, Math.min(all.length(), 3000))).apply();
+                StringBuilder all = new StringBuilder(s + " = " + r + "\n");
+                int count = 1;
+                for (String line : old.split("\n")) {
+                    if (line.isEmpty() || count >= 30 || all.length() + line.length() > 60000) break;
+                    all.append(line).append('\n');
+                    count++;
+                }
+                getPreferences(0).edit().putString("h", all.toString()).apply();
                 input.setText(mode.equals("Program") ? r : wrap(r));
                 input.setSelection(input.length());
                 break;
@@ -256,6 +270,7 @@ public class MainActivity extends Activity {
                 break;
             case "DEG/RAD":
                 parser.deg = !parser.deg;
+                angle.setText(parser.deg ? "DEG (derajat)" : "RAD (radian)");
                 Toast.makeText(this, parser.deg ? "Derajat" : "Radian", Toast.LENGTH_SHORT).show();
                 calculate(false);
                 break;
@@ -354,17 +369,19 @@ public class MainActivity extends Activity {
     private void graph() {
         EditText f = new EditText(this);
         f.setSingleLine();
-        f.setText("sin(x)*x");
+        f.setText(formula);
         f.setTextColor(0xFFFFFFFF);
         SeekBar range = new SeekBar(this);
         range.setMax(49);
-        range.setProgress(9);
+        range.setProgress(span);
         TextView label = new TextView(this);
         label.setText("Rentang x: ±10 (radian)");
         label.setTextColor(0xFFAAB4D0);
         GraphView g = new GraphView(this);
         Runnable draw = () -> {
-            int r = range.getProgress() + 1;
+            span = range.getProgress();
+            formula = f.getText().toString();
+            int r = span + 1;
             label.setText("Rentang x: ±" + r + " (radian)");
             g.set(f.getText().toString(), r);
         };
@@ -378,5 +395,6 @@ public class MainActivity extends Activity {
         body.addView(label);
         body.addView(range);
         body.addView(g, new LinearLayout.LayoutParams(-1, 0, 1));
+        draw.run();
     }
 }

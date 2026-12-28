@@ -9,6 +9,7 @@ class Parser {
     private final List<String> t = new ArrayList<>();
     private int i;
     boolean deg = true;
+    private boolean pct, inexact;
     BigDecimal ans = BigDecimal.ZERO, x = BigDecimal.ZERO;
     int base = 10;
 
@@ -36,6 +37,7 @@ class Parser {
 
     BigDecimal sci(String src) {
         split(src, "\\s*(mod|nCr|nPr|Ans|[a-z]+|π|(?:\\d+\\.?\\d*|\\.\\d+)(?:E[+-]?\\d+)?|\\S)");
+        inexact = false;
         BigDecimal r = sum();
         end();
         return r;
@@ -49,14 +51,22 @@ class Parser {
     private BigDecimal sum() {
         BigDecimal a = product();
         while (true) {
-            if (eat("+")) a = check(a.add(product()));
-            else if (eat("−") || eat("-")) a = check(a.subtract(product()));
-            else return a;
+            boolean plus = eat("+");
+            if (!plus && !eat("−") && !eat("-")) return a;
+            BigDecimal b = product();
+            if (pct) b = check(a.multiply(b));
+            BigDecimal r = check(plus ? a.add(b) : a.subtract(b));
+            // sisa pembulatan dari bagi/akar dianggap nol
+            if (inexact && r.signum() != 0 && intDigits(r) < Math.max(intDigits(a), intDigits(b)) - 40)
+                r = BigDecimal.ZERO;
+            a = r;
         }
     }
     private BigDecimal product() {
         BigDecimal a = unary();
+        boolean only = pct;
         while (true) {
+            int before = i;
             if (eat("×") || eat("*")) a = check(a.multiply(unary()));
             else if (eat("÷") || eat("/")) a = divide(a, unary());
             else if (eat("mod")) {
@@ -66,27 +76,33 @@ class Parser {
             }
             else if (eat("nCr")) a = choose(a, unary(), true);
             else if (eat("nPr")) a = choose(a, unary(), false);
-            else if (peek().matches("[a-zπ(√].*|Ans")) a = check(a.multiply(unary()));
-            else return a;
+            else if (peek().matches("[a-zπ(√].*|Ans")
+                    || (peek().matches("\\.?\\d.*") && t.get(i - 1).matches("\\)|π|e|x|Ans|!|%")))
+                a = check(a.multiply(unary()));
+            else { pct = only; return a; }
+            if (i > before) only = false;
         }
     }
-    private static BigDecimal divide(BigDecimal a, BigDecimal b) {
+    private BigDecimal divide(BigDecimal a, BigDecimal b) {
         if (b.signum() == 0) throw new ArithmeticException("Tidak bisa dibagi nol");
         int digits = 50 + (int) Math.max(0, intDigits(a) - intDigits(b));
-        return check(a.divide(b, new MathContext(digits)));
+        BigDecimal q = check(a.divide(b, new MathContext(digits)));
+        if (q.multiply(b).compareTo(a) != 0) inexact = true;
+        return q;
     }
     private BigDecimal unary() {
         if (eat("−") || eat("-")) return unary().negate();
         BigDecimal a = atom();
+        pct = false;
         while (true) {
             if (eat("!")) a = check(new BigDecimal(fact(a)));
-            else if (eat("%")) a = a.movePointLeft(2);
+            else if (eat("%")) { a = a.movePointLeft(2); pct = true; }
             else break;
         }
-        if (eat("^")) a = power(a, unary());
+        if (eat("^")) { a = power(a, unary()); pct = false; }
         return a;
     }
-    private static BigDecimal power(BigDecimal a, BigDecimal b) {
+    private BigDecimal power(BigDecimal a, BigDecimal b) {
         if (b.stripTrailingZeros().scale() > 0)
             return of(Math.pow(a.doubleValue(), b.doubleValue()));
         if (b.abs().compareTo(BigDecimal.valueOf(100000)) > 0)
@@ -101,10 +117,10 @@ class Parser {
     private static BigDecimal of(double d) {
         if (Double.isNaN(d) || Double.isInfinite(d))
             throw new ArithmeticException("Tidak terdefinisi atau di luar jangkauan");
-        if (Math.abs(d) < 1e-12) return BigDecimal.ZERO;
+        if (d == 0) return BigDecimal.ZERO;
         return new BigDecimal(d).round(new MathContext(15));
     }
-    private static BigDecimal root(BigDecimal a) {
+    private BigDecimal root(BigDecimal a) {
         if (a.signum() < 0) throw new ArithmeticException("Akar dari angka minus");
         int k = 50 + Math.max(0, a.scale());
         BigInteger n = a.movePointRight(2 * k).toBigInteger();
@@ -115,6 +131,7 @@ class Parser {
             g = h;
             h = g.add(n.divide(g)).shiftRight(1);
         }
+        if (!g.multiply(g).equals(n)) inexact = true;
         return new BigDecimal(g, k);
     }
     private static double log10(BigDecimal v) {
@@ -143,11 +160,11 @@ class Parser {
         if (k.equals("ln")) return of(log10(v) * Math.log(10));
         double d = v.doubleValue(), r = deg ? Math.toRadians(d) : d;
         switch (k) {
-            case "sin": return of(Math.sin(r));
-            case "cos": return of(Math.cos(r));
+            case "sin": return trig(Math.sin(r), r);
+            case "cos": return trig(Math.cos(r), r);
             case "tan":
                 if (Math.abs(Math.cos(r)) < 1e-12) throw new ArithmeticException("tan tidak terdefinisi");
-                return of(Math.tan(r));
+                return trig(Math.tan(r), r);
             case "asin": return angle(Math.asin(d));
             case "acos": return angle(Math.acos(d));
             case "atan": return angle(Math.atan(d));
@@ -155,6 +172,9 @@ class Parser {
             case "exp": return of(Math.exp(d));
             default: throw new ArithmeticException("Fungsi tidak dikenal: " + k);
         }
+    }
+    private static BigDecimal trig(double v, double in) {
+        return of(Math.abs(v) < 1e-12 && Math.abs(in) > 1e-6 ? 0 : v);
     }
     private BigDecimal angle(double r) { return of(deg ? Math.toDegrees(r) : r); }
     private static int whole(BigDecimal n, int max) {
@@ -189,6 +209,8 @@ class Parser {
         while (Arrays.asList(OPS[l]).contains(peek())) {
             String o = next();
             long b = level(l + 1);
+            if ((o.equals("<<") || o.equals(">>")) && (b < 0 || b > 63))
+                throw new ArithmeticException("Geser bit harus 0-63");
             switch (o) {
                 case "OR": a |= b; break;
                 case "XOR": a ^= b; break;
