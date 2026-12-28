@@ -21,15 +21,20 @@ Catatan:
 - `DEG/RAD` mengganti satuan sudut (awalnya derajat). Grafik selalu radian.
 - Mengganti basis di mode Program akan mengosongkan input.
 
-## Download APK
-1. Login GitHub, buka tab **Actions**.
-2. Pilih **Build APK** terbaru yang centang hijau.
-3. Download **kalkulator-apk** di bagian *Artifacts*.
-4. Ekstrak, pindahkan `app-debug.apk` ke HP, lalu instal.
+## Download APK di HP
 
-Lewat terminal: `gh run download -n kalkulator-apk`
+Tidak perlu login atau kabel USB.
 
-Kalau instalasi gagal karena aplikasi bentrok, uninstall versi lama dulu.
+1. Buka link ini di HP: https://github.com/kidiys/kalkulator-apk/releases/tag/v2.0
+2. Scroll ke bagian **Assets**. Kalau tertutup, ketuk tulisan **Assets**.
+3. Ketuk **app-debug.apk**. Jika muncul peringatan file berbahaya, pilih **Tetap download**.
+4. Setelah selesai, ketuk **Buka**.
+5. Jika diminta izin, ketuk **Setelan**, aktifkan **Izinkan dari sumber ini**, lalu kembali.
+6. Ketuk **Instal**, lalu buka aplikasi **Kalkulator**.
+
+Kalau gagal:
+- **Aplikasi tidak terinstal**: uninstall versi lama, lalu coba lagi.
+- **Ada masalah saat mengurai paket**: hapus file APK lama, lalu download ulang.
 
 ## Cara build
 Setiap `git push` menjalankan `.github/workflows/apk.yml`, yang merakit APK debug
