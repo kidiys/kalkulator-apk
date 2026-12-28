@@ -12,8 +12,12 @@ jobs:
       - uses: gradle/actions/setup-gradle@v5
         with:
           gradle-version: '8.9'
-      - run: gradle assembleDebug
+      - env:
+          KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS }}
+        run: |
+          echo "${{ secrets.KEYSTORE_B64 }}" | base64 -d > app/release.jks
+          gradle assembleRelease
       - uses: actions/upload-artifact@v6
         with:
           name: kalkulator-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: app/build/outputs/apk/release/app-release.apk

@@ -27,7 +27,7 @@ Tidak perlu login atau kabel USB.
 
 1. Buka link ini di HP: https://github.com/kidiys/kalkulator-apk/releases/tag/v2.0
 2. Scroll ke bagian **Assets**. Kalau tertutup, ketuk tulisan **Assets**.
-3. Ketuk **app-debug.apk**. Jika muncul peringatan file berbahaya, pilih **Tetap download**.
+3. Ketuk **app-release.apk**. Jika muncul peringatan file berbahaya, pilih **Tetap download**.
 4. Setelah selesai, ketuk **Buka**.
 5. Jika diminta izin, ketuk **Setelan**, aktifkan **Izinkan dari sumber ini**, lalu kembali.
 6. Ketuk **Instal**, lalu buka aplikasi **Kalkulator**.
@@ -37,12 +37,12 @@ Kalau gagal:
 - **Ada masalah saat mengurai paket**: hapus file APK lama, lalu download ulang.
 
 ## Cara build
-Setiap `git push` menjalankan `.github/workflows/apk.yml`, yang merakit APK debug
+Setiap `git push` menjalankan `.github/workflows/apk.yml`, yang merakit APK release
 dengan JDK 17 dan Gradle 8.9.
 
 Build di komputer sendiri (butuh Android SDK, JDK 17, Gradle 8.9):
 
-    gradle assembleDebug
+    gradle assembleRelease
 
 ## Struktur proyek
 
