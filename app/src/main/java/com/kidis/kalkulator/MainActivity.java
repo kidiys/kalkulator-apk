@@ -1,0 +1,290 @@
+package com.kidis.kalkulator;
+
+import android.app.*;
+import android.os.Bundle;
+import android.text.*;
+import android.view.*;
+import android.widget.*;
+import java.math.BigDecimal;
+import java.math.MathContext;
+
+public class MainActivity extends Activity {
+    private final Parser parser = new Parser();
+    private LinearLayout body;
+    private EditText input;
+    private TextView output;
+    private String mode = "Standar";
+    private double memory;
+
+    @Override
+    protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        LinearLayout root = column();
+        LinearLayout tabs = new LinearLayout(this);
+        for (String m : new String[]{"Standar", "Ilmiah", "Program", "Konversi", "Grafik"})
+            tabs.addView(button(m, () -> show(m)));
+        HorizontalScrollView scroll = new HorizontalScrollView(this);
+        scroll.addView(tabs);
+        root.addView(scroll);
+        body = column();
+        root.addView(body, new LinearLayout.LayoutParams(-1, 0, 1));
+        setContentView(root);
+        show(mode);
+    }
+
+    private LinearLayout column() {
+        LinearLayout l = new LinearLayout(this);
+        l.setOrientation(LinearLayout.VERTICAL);
+        return l;
+    }
+    private Button button(String label, Runnable action) {
+        Button b = new Button(this);
+        b.setText(label);
+        b.setAllCaps(false);
+        b.setOnClickListener(v -> action.run());
+        return b;
+    }
+    private void row(String... keys) {
+        LinearLayout r = new LinearLayout(this);
+        for (String k : keys) {
+            Button b = button(k, () -> press(k));
+            b.setPadding(0, 0, 0, 0);
+            r.addView(b, new LinearLayout.LayoutParams(0, -1, 1));
+        }
+        body.addView(r, new LinearLayout.LayoutParams(-1, 0, 1));
+    }
+    private void watch(EditText e, Runnable action) {
+        e.addTextChangedListener(new TextWatcher() {
+            public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
+            public void onTextChanged(CharSequence s, int a, int b, int c) {}
+            public void afterTextChanged(Editable s) { action.run(); }
+        });
+    }
+
+    private void show(String m) {
+        mode = m;
+        body.removeAllViews();
+        if (m.equals("Konversi")) { converter(); return; }
+        if (m.equals("Grafik")) { graph(); return; }
+        input = new EditText(this);
+        input.setTextSize(24);
+        input.setGravity(Gravity.END);
+        input.setShowSoftInputOnFocus(false);
+        output = new TextView(this);
+        output.setTextSize(30);
+        output.setGravity(Gravity.END);
+        output.setTextIsSelectable(true);
+        output.setPadding(16, 8, 16, 16);
+        body.addView(input);
+        body.addView(output);
+        watch(input, () -> calculate(false));
+        if (m.equals("Program")) {
+            Spinner s = spinner("DEC", "HEX", "OCT", "BIN");
+            onSelect(s, () -> {
+                int b = new int[]{10, 16, 8, 2}[s.getSelectedItemPosition()];
+                if (b != parser.base) { parser.base = b; input.setText(""); }
+            });
+            parser.base = 10;
+            body.addView(s);
+            row("AND", "OR", "XOR", "NOT", "<<", ">>");
+            row("A", "B", "C ", "D", "E", "F");
+            row("7", "8", "9", "(", ")", "⌫");
+            row("4", "5", "6", "×", "÷", "mod");
+            row("1", "2", "3", "+", "−", "C");
+            row("0", "00", "=");
+        } else {
+            if (m.equals("Ilmiah")) {
+                row("sin", "cos", "tan", "ln", "log");
+                row("asin", "acos", "atan", "exp", "cbrt");
+                row("^", "!", "nCr", "nPr", "abs");
+                row("π", "e", "EXP", "mod", "DEG/RAD");
+            }
+            row("MC", "MR", "M+", "M−", "Riwayat");
+            row("C", "⌫", "(", ")", "÷");
+            row("7", "8", "9", "√", "×");
+            row("4", "5", "6", "%", "−");
+            row("1", "2", "3", "Ans", "+");
+            row("0", "00", ".", "=");
+        }
+    }
+
+    private static String format(double v) {
+        if (Double.isInfinite(v)) return "Tak hingga (cek pembagian nol)";
+        return new BigDecimal(v).round(new MathContext(12)).stripTrailingZeros().toString();
+    }
+
+    private String calculate(boolean finalResult) {
+        String s = input.getText().toString();
+        if (s.isEmpty()) { output.setText("0"); return null; }
+        try {
+            if (mode.equals("Program")) {
+                long v = parser.prog(s);
+                String shown = parser.base == 10 ? Long.toString(v)
+                        : Long.toUnsignedString(v, parser.base).toUpperCase();
+                output.setText(shown);
+                output.append("\nHEX " + Long.toHexString(v).toUpperCase()
+                        + "\nDEC " + v
+                        + "\nOCT " + Long.toOctalString(v)
+                        + "\nBIN " + Long.toBinaryString(v));
+                return shown;
+            }
+            double v = parser.sci(s);
+            String shown = format(v);
+            output.setText(shown);
+            if (finalResult) parser.ans = v;
+            return shown;
+        } catch (RuntimeException e) {
+            output.setText(finalResult ? e.getMessage() : "…");
+            return null;
+        }
+    }
+
+    private void insert(String s) {
+        int a = Math.max(0, input.getSelectionStart()), b = Math.max(0, input.getSelectionEnd());
+        input.getText().replace(Math.min(a, b), Math.max(a, b), s);
+    }
+
+    private void press(String k) {
+        switch (k) {
+            case "C": input.setText(""); break;
+            case "⌫": {
+                int n = input.length();
+                if (n > 0) input.getText().delete(n - 1, n);
+                break;
+            }
+            case "=": {
+                String s = input.getText().toString(), r = calculate(true);
+                if (r == null || r.startsWith("Tak")) return;
+                String old = getPreferences(0).getString("h", "");
+                String all = s + " = " + r + "\n" + old;
+                getPreferences(0).edit().putString("h", all.substring(0, Math.min(all.length(), 3000))).apply();
+                input.setText(r);
+                input.setSelection(input.length());
+                break;
+            }
+            case "Riwayat":
+                new AlertDialog.Builder(this).setTitle("Riwayat")
+                        .setMessage(getPreferences(0).getString("h", ""))
+                        .setPositiveButton("Tutup", null)
+                        .setNegativeButton("Hapus", (d, w) -> getPreferences(0).edit().clear().apply())
+                        .show();
+                break;
+            case "DEG/RAD":
+                parser.deg = !parser.deg;
+                Toast.makeText(this, parser.deg ? "Derajat" : "Radian", Toast.LENGTH_SHORT).show();
+                calculate(false);
+                break;
+            case "MC": memory = 0; break;
+            case "MR": insert(format(memory)); break;
+            case "M+": case "M−": {
+                try {
+                    double v = parser.sci(input.getText().toString());
+                    memory += k.equals("M+") ? v : -v;
+                } catch (RuntimeException e) {
+                    output.setText(e.getMessage());
+                }
+                break;
+            }
+            case "sin": case "cos": case "tan": case "asin": case "acos": case "atan":
+            case "ln": case "log": case "exp": case "cbrt": case "abs":
+                insert(k + "("); break;
+            case "EXP": insert("E"); break;
+            case "mod": case "nCr": case "nPr": case "AND": case "OR": case "XOR": case "<<": case ">>":
+                insert(" " + k + " "); break;
+            case "NOT": insert("NOT "); break;
+            default: insert(k.trim());
+        }
+    }
+
+    private Spinner spinner(String... items) {
+        Spinner s = new Spinner(this);
+        s.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, items));
+        return s;
+    }
+    private void onSelect(Spinner s, Runnable action) {
+        s.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            public void onItemSelected(AdapterView<?> p, View v, int pos, long id) { action.run(); }
+            public void onNothingSelected(AdapterView<?> p) {}
+        });
+    }
+
+    // nama satuan, lalu nilainya dalam satuan dasar
+    private static final String[][] UNITS = {
+        {"Panjang", "mm:0.001", "cm:0.01", "m:1", "km:1000", "inci:0.0254", "kaki:0.3048", "mil:1609.344"},
+        {"Berat", "gram:0.001", "kg:1", "ton:1000", "pon:0.45359237"},
+        {"Data", "bit:0.125", "byte:1", "KB:1024", "MB:1048576", "GB:1073741824", "TB:1099511627776"},
+        {"Kecepatan", "m/s:1", "km/jam:0.2777777777777778", "mph:0.44704", "knot:0.5144444444444445"},
+        {"Waktu", "detik:1", "menit:60", "jam:3600", "hari:86400", "minggu:604800"},
+        {"Suhu", "°C:0", "°F:0", "K:0"}
+    };
+
+    private void converter() {
+        String[] names = new String[UNITS.length];
+        for (int i = 0; i < names.length; i++) names[i] = UNITS[i][0];
+        Spinner cat = spinner(names), from = spinner(), to = spinner();
+        EditText value = new EditText(this);
+        value.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL
+                | InputType.TYPE_NUMBER_FLAG_SIGNED);
+        value.setText("1");
+        TextView result = new TextView(this);
+        result.setTextSize(24);
+        result.setPadding(16, 16, 16, 16);
+        Runnable convert = () -> {
+            String[] u = UNITS[cat.getSelectedItemPosition()];
+            int f = from.getSelectedItemPosition() + 1, t = to.getSelectedItemPosition() + 1;
+            if (f < 1 || t < 1 || f >= u.length || t >= u.length) return;
+            try {
+                double v = Double.parseDouble(value.getText().toString()), r;
+                String a = u[f].split(":")[0], b = u[t].split(":")[0];
+                if (u[0].equals("Suhu")) {
+                    double c = a.equals("°F") ? (v - 32) * 5 / 9 : a.equals("K") ? v - 273.15 : v;
+                    r = b.equals("°F") ? c * 9 / 5 + 32 : b.equals("K") ? c + 273.15 : c;
+                } else {
+                    r = v * Double.parseDouble(u[f].split(":")[1]) / Double.parseDouble(u[t].split(":")[1]);
+                }
+                result.setText(format(v) + " " + a + " = " + format(r) + " " + b);
+            } catch (NumberFormatException e) {
+                result.setText("Isi nilainya dulu");
+            }
+        };
+        onSelect(cat, () -> {
+            String[] u = UNITS[cat.getSelectedItemPosition()];
+            String[] list = new String[u.length - 1];
+            for (int i = 1; i < u.length; i++) list[i - 1] = u[i].split(":")[0];
+            for (Spinner s : new Spinner[]{from, to})
+                s.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, list));
+            to.setSelection(1);
+        });
+        onSelect(from, convert);
+        onSelect(to, convert);
+        watch(value, convert);
+        for (View v : new View[]{cat, value, from, to, result}) body.addView(v);
+    }
+
+    private void graph() {
+        EditText f = new EditText(this);
+        f.setSingleLine();
+        f.setText("sin(x)*x");
+        SeekBar range = new SeekBar(this);
+        range.setMax(49);
+        range.setProgress(9);
+        TextView label = new TextView(this);
+        label.setText("Rentang x: ±10 (radian)");
+        GraphView g = new GraphView(this);
+        Runnable draw = () -> {
+            int r = range.getProgress() + 1;
+            label.setText("Rentang x: ±" + r + " (radian)");
+            g.set(f.getText().toString(), r);
+        };
+        watch(f, draw);
+        range.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            public void onProgressChanged(SeekBar s, int p, boolean user) { draw.run(); }
+            public void onStartTrackingTouch(SeekBar s) {}
+            public void onStopTrackingTouch(SeekBar s) {}
+        });
+        body.addView(f);
+        body.addView(label);
+        body.addView(range);
+        body.addView(g, new LinearLayout.LayoutParams(-1, 0, 1));
+    }
+}
