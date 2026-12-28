@@ -17,7 +17,8 @@ public class MainActivity extends Activity {
     private EditText input;
     private TextView output;
     private String mode = "Standar";
-    private double memory;
+    private BigDecimal memory = BigDecimal.ZERO;
+    private String saved = "";
 
     private static final int BG = 0xFF0F1320, CARD = 0xFF1A2033, NUM = 0xFF283049,
             FUN = 0xFF1D4A55, OP = 0xFF3D5AFE, EQ = 0xFFFF7A1A, DEL = 0xFFD6455D;
@@ -70,6 +71,11 @@ public class MainActivity extends Activity {
         root.addView(scroll);
         body = column();
         root.addView(body, new LinearLayout.LayoutParams(-1, 0, 1));
+        TextView version = new TextView(this);
+        version.setText("Versi 8");
+        version.setTextColor(0xFF66708C);
+        version.setGravity(Gravity.CENTER);
+        root.addView(version);
         setContentView(root);
         show(mode);
     }
@@ -110,6 +116,7 @@ public class MainActivity extends Activity {
     }
 
     private void show(String m) {
+        if (input != null && !mode.equals("Program")) saved = input.getText().toString();
         mode = m;
         body.removeAllViews();
         if (m.equals("Konversi")) { converter(); return; }
@@ -120,6 +127,7 @@ public class MainActivity extends Activity {
         input.setHintTextColor(0xFF66708C);
         input.setHint("0");
         input.setBackground(null);
+        input.setMaxLines(2);
         input.setGravity(Gravity.END);
         input.setShowSoftInputOnFocus(false);
         output = new TextView(this);
@@ -132,11 +140,17 @@ public class MainActivity extends Activity {
         screen.setBackground(round(CARD));
         screen.setPadding(dp(12), dp(8), dp(12), dp(8));
         screen.addView(input);
-        screen.addView(output);
+        ScrollView long_ = new ScrollView(this);
+        long_.addView(output);
+        screen.addView(long_, new LinearLayout.LayoutParams(-1, dp(m.equals("Program") ? 100 : 110)));
         LinearLayout.LayoutParams card = new LinearLayout.LayoutParams(-1, -2);
         card.setMargins(dp(3), 0, dp(3), dp(8));
         body.addView(screen, card);
         watch(input, () -> calculate(false));
+        if (!m.equals("Program")) {
+            input.setText(saved);
+            input.setSelection(input.length());
+        }
         if (m.equals("Program")) {
             Spinner s = spinner("DEC", "HEX", "OCT", "BIN");
             onSelect(s, () -> {
@@ -167,9 +181,17 @@ public class MainActivity extends Activity {
         }
     }
 
-    private static String format(double v) {
-        if (Double.isInfinite(v)) return "Tak hingga (cek pembagian nol)";
-        return new BigDecimal(v).round(new MathContext(12)).stripTrailingZeros().toString();
+    private static String format(BigDecimal v) {
+        if (v.signum() == 0) return "0";
+        if (v.stripTrailingZeros().scale() > 0) {
+            long whole = (long) v.precision() - v.scale();
+            v = v.round(new MathContext((int) Math.max(40, whole + 20)));
+        }
+        return v.stripTrailingZeros().toPlainString();
+    }
+
+    private static String wrap(String r) {
+        return r.startsWith("-") || r.contains("×") ? "(" + r + ")" : r;
     }
 
     private String calculate(boolean finalResult) {
@@ -187,13 +209,16 @@ public class MainActivity extends Activity {
                         + "\nBIN " + Long.toBinaryString(v));
                 return shown;
             }
-            double v = parser.sci(s);
+            BigDecimal v = parser.sci(s);
             String shown = format(v);
             output.setText(shown);
             if (finalResult) parser.ans = v;
             return shown;
         } catch (RuntimeException e) {
-            output.setText(finalResult ? e.getMessage() : "…");
+            String msg = e.getMessage();
+            if (e instanceof NumberFormatException) msg = "Angka tidak cocok basis atau lebih dari 64-bit";
+            else if (mode.equals("Program") && "divide by zero".equals(msg)) msg = "Tidak bisa dibagi nol";
+            output.setText(finalResult ? msg : "…");
             return null;
         }
     }
@@ -207,17 +232,18 @@ public class MainActivity extends Activity {
         switch (k) {
             case "C": input.setText(""); break;
             case "⌫": {
-                int n = input.length();
-                if (n > 0) input.getText().delete(n - 1, n);
+                int a = Math.max(0, input.getSelectionStart()), b = Math.max(0, input.getSelectionEnd());
+                if (a != b) input.getText().delete(Math.min(a, b), Math.max(a, b));
+                else if (a > 0) input.getText().delete(a - 1, a);
                 break;
             }
             case "=": {
                 String s = input.getText().toString(), r = calculate(true);
-                if (r == null || r.startsWith("Tak")) return;
+                if (r == null) return;
                 String old = getPreferences(0).getString("h", "");
                 String all = s + " = " + r + "\n" + old;
                 getPreferences(0).edit().putString("h", all.substring(0, Math.min(all.length(), 3000))).apply();
-                input.setText(r);
+                input.setText(mode.equals("Program") ? r : wrap(r));
                 input.setSelection(input.length());
                 break;
             }
@@ -233,12 +259,12 @@ public class MainActivity extends Activity {
                 Toast.makeText(this, parser.deg ? "Derajat" : "Radian", Toast.LENGTH_SHORT).show();
                 calculate(false);
                 break;
-            case "MC": memory = 0; break;
-            case "MR": insert(format(memory)); break;
+            case "MC": memory = BigDecimal.ZERO; break;
+            case "MR": insert(wrap(format(memory))); break;
             case "M+": case "M−": {
                 try {
-                    double v = parser.sci(input.getText().toString());
-                    memory += k.equals("M+") ? v : -v;
+                    BigDecimal v = parser.sci(input.getText().toString());
+                    memory = k.equals("M+") ? memory.add(v) : memory.subtract(v);
                 } catch (RuntimeException e) {
                     output.setText(e.getMessage());
                 }
@@ -304,7 +330,9 @@ public class MainActivity extends Activity {
                 } else {
                     r = v * Double.parseDouble(u[f].split(":")[1]) / Double.parseDouble(u[t].split(":")[1]);
                 }
-                result.setText(format(v) + " " + a + " = " + format(r) + " " + b);
+                MathContext mc = new MathContext(12);
+                result.setText(format(new BigDecimal(v).round(mc)) + " " + a + " = "
+                        + format(new BigDecimal(r).round(mc)) + " " + b);
             } catch (NumberFormatException e) {
                 result.setText("Isi nilainya dulu");
             }

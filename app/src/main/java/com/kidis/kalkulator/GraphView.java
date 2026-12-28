@@ -32,10 +32,10 @@ class GraphView extends View {
         paint.setStrokeWidth(6);
         float lastY = Float.NaN;
         for (int p = 0; p <= w; p += 3) {
-            parser.x = p / unit - range;
+            parser.x = java.math.BigDecimal.valueOf(p / unit - range);
             float y;
             try {
-                y = h / 2f - (float) parser.sci(formula) * unit;
+                y = h / 2f - parser.sci(formula).floatValue() * unit;
             } catch (RuntimeException e) {
                 y = Float.NaN;
             }
